@@ -28,16 +28,16 @@ Aplicación de escritorio para gestionar contactos y expedientes personales. Fun
 
 ## Arquitectura
 
-El proyecto sigue una arquitectura de **puertos y adaptadores** (hexagonal) con cuatro capas: `domain`, `application`, `infrastructure` y `presentation`. La regla es que `domain` no dependa de Spring, JPA ni JavaFX. ArchUnit está incluido para verificar esas reglas.
+El diseño sigue el estilo de **puertos y adaptadores** (hexagonal) con cuatro capas: `domain`, `application`, `infrastructure` y `presentation`. La regla central es que `domain` no dependa de Spring, JPA ni JavaFX. ArchUnit está en las dependencias de prueba para poder verificar este tipo de reglas.
 
 El diseño objetivo completo está en [docs/arquitectura-hexagonal.md](docs/arquitectura-hexagonal.md).
 
 ## Estructura
 
 ```text
-src/    Código (lógica, persistencia y vistas JavaFX/FXML)
-docs/   Documentación de arquitectura
-pom.xml Configuración Maven
+src/     Código (lógica, persistencia y vistas JavaFX/FXML)
+docs/    Documentación de arquitectura
+pom.xml  Configuración Maven
 ```
 
 ## Compilar
