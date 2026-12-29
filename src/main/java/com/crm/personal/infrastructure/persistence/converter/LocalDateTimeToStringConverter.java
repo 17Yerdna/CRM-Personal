@@ -2,7 +2,9 @@ package com.crm.personal.infrastructure.persistence.converter;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Converter(autoApply = true)
 public class LocalDateTimeToStringConverter implements AttributeConverter<LocalDateTime, String> {
@@ -14,6 +16,13 @@ public class LocalDateTimeToStringConverter implements AttributeConverter<LocalD
 
     @Override
     public LocalDateTime convertToEntityAttribute(String dbData) {
-        return dbData != null && !dbData.isBlank() ? LocalDateTime.parse(dbData) : null;
+        if (dbData == null || dbData.isBlank()) {
+            return null;
+        }
+        String value = dbData.trim();
+        if (value.matches("-?\\d+")) {
+            return LocalDateTime.ofInstant(Instant.ofEpochMilli(Long.parseLong(value)), ZoneId.systemDefault());
+        }
+        return LocalDateTime.parse(value);
     }
 }

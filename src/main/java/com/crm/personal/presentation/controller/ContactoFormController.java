@@ -20,6 +20,9 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 @Component
@@ -46,7 +49,8 @@ public class ContactoFormController {
 
     private DesktopContactoDto contactoExistente;
     private String   fotoPath;
-    private final Map<Long, TextField> campoInputs = new LinkedHashMap<>();
+    private final Map<Long, Control> campoInputs = new LinkedHashMap<>();
+    private final Map<Long, DesktopCampoDinamicoDto> camposPorId = new LinkedHashMap<>();
 
     /** Callback invocado al guardar correctamente */
     private Runnable onSuccess;
@@ -94,19 +98,48 @@ public class ContactoFormController {
 
     private void cargarCamposDinamicos() {
         campoInputs.clear();
+        camposPorId.clear();
         camposDinamicosGrid.getChildren().clear();
         List<DesktopCampoDinamicoDto> campos = desktopCrm.findActiveFields();
         for (int i = 0; i < campos.size(); i++) {
             DesktopCampoDinamicoDto campo = campos.get(i);
             Label lbl = new Label(campo.nombre() + ":");
             lbl.setStyle("-fx-text-fill:#c0c0d0;");
-            TextField tf = new TextField();
-            tf.setPromptText("Ingresa " + campo.nombre());
-            tf.setStyle("-fx-background-color:#3d3d5c;-fx-text-fill:white;-fx-background-radius:4;");
+            Control input = crearInputCampo(campo);
             camposDinamicosGrid.add(lbl, 0, i);
-            camposDinamicosGrid.add(tf, 1, i);
-            campoInputs.put(campo.id(), tf);
+            camposDinamicosGrid.add(input, 1, i);
+            campoInputs.put(campo.id(), input);
+            camposPorId.put(campo.id(), campo);
         }
+    }
+
+    private Control crearInputCampo(DesktopCampoDinamicoDto campo) {
+        String tipo = campo.tipo() == null ? "TEXT" : campo.tipo().toUpperCase(Locale.ROOT);
+        return switch (tipo) {
+            case "DATE" -> {
+                DatePicker datePicker = new DatePicker();
+                datePicker.setPromptText("yyyy-MM-dd");
+                datePicker.setMaxWidth(Double.MAX_VALUE);
+                yield datePicker;
+            }
+            case "BOOLEAN" -> new CheckBox("Sí");
+            case "NUMBER" -> {
+                TextField tf = textFieldBase("Ingresa un número");
+                tf.setTextFormatter(new TextFormatter<>(change -> {
+                    String text = change.getControlNewText();
+                    return text.matches("-?\\d*([.,]\\d*)?") ? change : null;
+                }));
+                yield tf;
+            }
+            default -> textFieldBase("Ingresa " + campo.nombre());
+        };
+    }
+
+    private TextField textFieldBase(String prompt) {
+        TextField tf = new TextField();
+        tf.setPromptText(prompt);
+        tf.setStyle("-fx-background-color:#3d3d5c;-fx-text-fill:white;-fx-background-radius:4;");
+        return tf;
     }
 
     public void setContacto(DesktopContactoDto contacto) {
@@ -133,8 +166,21 @@ public class ContactoFormController {
         etiquetasDisponibles.getItems().removeAll(c.etiquetas());
         // Campos dinámicos
         for (DesktopCampoValorDto v : c.camposDinamicos()) {
-            TextField tf = campoInputs.get(v.campoId());
-            if (tf != null) tf.setText(v.valor());
+            Control input = campoInputs.get(v.campoId());
+            if (input != null) setCampoValue(input, v.valor());
+        }
+    }
+
+    private void setCampoValue(Control input, String value) {
+        if (input instanceof DatePicker datePicker) {
+            if (value != null && !value.isBlank()) {
+                try { datePicker.setValue(LocalDate.parse(value.trim())); }
+                catch (DateTimeParseException ignored) {}
+            }
+        } else if (input instanceof CheckBox checkBox) {
+            checkBox.setSelected("true".equalsIgnoreCase(value) || "sí".equalsIgnoreCase(value) || "si".equalsIgnoreCase(value) || "1".equals(value));
+        } else if (input instanceof TextField textField) {
+            textField.setText(value == null ? "" : value);
         }
     }
 
@@ -187,10 +233,13 @@ public class ContactoFormController {
         Set<Long> etiquetaIds = new HashSet<>();
         etiquetasSeleccionadas.getItems().forEach(e -> etiquetaIds.add(e.id()));
 
-        Map<Long, String> camposMap = new HashMap<>();
-        campoInputs.forEach((id, tf) -> {
-            if (!tf.getText().isBlank()) camposMap.put(id, tf.getText().trim());
-        });
+        Map<Long, String> camposMap;
+        try {
+            camposMap = recolectarCamposDinamicos();
+        } catch (IllegalArgumentException e) {
+            alerta("Campo inválido", e.getMessage());
+            return;
+        }
 
         try {
             if (contactoExistente != null) {
@@ -207,6 +256,38 @@ public class ContactoFormController {
         } catch (Exception e) {
             alerta("Error al guardar", e.getMessage());
         }
+    }
+
+    private Map<Long, String> recolectarCamposDinamicos() {
+        Map<Long, String> camposMap = new HashMap<>();
+        for (Map.Entry<Long, Control> entry : campoInputs.entrySet()) {
+            Long id = entry.getKey();
+            DesktopCampoDinamicoDto campo = camposPorId.get(id);
+            String valor = normalizarValorCampo(campo, entry.getValue());
+            if (!valor.isBlank()) camposMap.put(id, valor);
+        }
+        return camposMap;
+    }
+
+    private String normalizarValorCampo(DesktopCampoDinamicoDto campo, Control input) {
+        String tipo = campo.tipo() == null ? "TEXT" : campo.tipo().toUpperCase(Locale.ROOT);
+        if (input instanceof DatePicker datePicker) {
+            return datePicker.getValue() == null ? "" : datePicker.getValue().toString();
+        }
+        if (input instanceof CheckBox checkBox) {
+            return String.valueOf(checkBox.isSelected());
+        }
+        String valor = input instanceof TextField textField ? textField.getText().trim() : "";
+        if (valor.isBlank()) return "";
+
+        if ("NUMBER".equals(tipo)) {
+            try {
+                return new BigDecimal(valor.replace(',', '.')).stripTrailingZeros().toPlainString();
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("El campo '" + campo.nombre() + "' debe ser numérico.");
+            }
+        }
+        return valor;
     }
 
     @FXML

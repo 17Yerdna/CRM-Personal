@@ -148,6 +148,25 @@
 
                     <Separator style="-fx-background-color:#e8e4df;"/>
 
+                    <!-- Relaciones entre contactos -->
+                    <VBox spacing="8"
+                          style="-fx-background-color:#fafaf5; -fx-background-radius:12;
+                                 -fx-border-color:#e8e4df; -fx-border-radius:12; -fx-border-width:1;
+                                 -fx-padding:14;">
+                        <HBox spacing="8" alignment="CENTER_LEFT">
+                            <Label text="Contactos relacionados"
+                                   style="-fx-font-size:15px; -fx-font-weight:600; -fx-text-fill:#5c7a5f;"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Button fx:id="btnRelacionarContacto" text="+ Relacionar"
+                                    onAction="#handleRelacionarContacto"
+                                    styleClass="btn-primary"
+                                    style="-fx-background-radius:8; -fx-padding:6 12; -fx-font-size:12px;"/>
+                        </HBox>
+                        <VBox fx:id="relacionesContainer" spacing="8"/>
+                    </VBox>
+
+                    <Separator style="-fx-background-color:#e8e4df;"/>
+
                     <!-- Encabezado timeline -->
                     <HBox spacing="8" alignment="CENTER_LEFT">
                         <Label text="Expediente"

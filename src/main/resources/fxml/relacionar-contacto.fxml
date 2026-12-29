@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/21"
+      xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.crm.personal.presentation.controller.RelacionarContactoController"
+      spacing="14"
+      prefWidth="480" prefHeight="420"
+      style="-fx-background-color:#fafaf5; -fx-padding:20;">
+
+    <VBox spacing="4">
+        <Label text="Relacionar contacto"
+               style="-fx-font-size:20px; -fx-font-weight:bold; -fx-text-fill:#2c2c2c;"/>
+        <Label fx:id="origenLabel"
+               style="-fx-text-fill:#6b6b6b; -fx-font-size:12px;"/>
+    </VBox>
+
+    <VBox spacing="8" VBox.vgrow="ALWAYS"
+          style="-fx-background-color:#ffffff; -fx-background-radius:12;
+                 -fx-border-color:#e8e4df; -fx-border-radius:12; -fx-border-width:1;
+                 -fx-padding:16;">
+        <Label text="Contacto destino"
+               style="-fx-font-weight:600; -fx-text-fill:#5c7a5f;"/>
+        <TextField fx:id="buscarField" promptText="Buscar por nombre o DNI"
+                   style="-fx-background-color:#ffffff; -fx-text-fill:#2c2c2c;
+                          -fx-border-color:#e8e4df; -fx-border-radius:8;
+                          -fx-background-radius:8; -fx-padding:9 12;"/>
+        <ListView fx:id="contactosList" VBox.vgrow="ALWAYS"
+                  style="-fx-background-color:#ffffff; -fx-border-color:#e8e4df;
+                         -fx-border-radius:8; -fx-background-radius:8;"/>
+    </VBox>
+
+    <GridPane hgap="10" vgap="8">
+        <columnConstraints>
+            <ColumnConstraints minWidth="110"/>
+            <ColumnConstraints hgrow="ALWAYS"/>
+        </columnConstraints>
+
+        <Label text="Tipo:" GridPane.rowIndex="0" GridPane.columnIndex="0"
+               style="-fx-text-fill:#6b6b6b;"/>
+        <ComboBox fx:id="tipoRelacionCombo" editable="true" maxWidth="Infinity"
+                  GridPane.rowIndex="0" GridPane.columnIndex="1"
+                  style="-fx-background-color:#ffffff; -fx-background-radius:8;
+                         -fx-border-color:#e8e4df; -fx-border-radius:8;"/>
+
+        <Label text="Descripción:" GridPane.rowIndex="1" GridPane.columnIndex="0"
+               style="-fx-text-fill:#6b6b6b;"/>
+        <TextField fx:id="descripcionField" promptText="Opcional"
+                   GridPane.rowIndex="1" GridPane.columnIndex="1"
+                   style="-fx-background-color:#ffffff; -fx-text-fill:#2c2c2c;
+                          -fx-border-color:#e8e4df; -fx-border-radius:8;
+                          -fx-background-radius:8; -fx-padding:9 12;"/>
+    </GridPane>
+
+    <HBox spacing="8" alignment="CENTER_RIGHT">
+        <Button fx:id="btnCancelar" text="Cancelar"
+                onAction="#handleCancelar"
+                style="-fx-background-color:#f4f4ef; -fx-text-fill:#2c2c2c;
+                       -fx-background-radius:8; -fx-cursor:hand; -fx-padding:8 16;"/>
+        <Button fx:id="btnGuardar" text="Relacionar"
+                onAction="#handleGuardar"
+                styleClass="btn-primary"
+                style="-fx-font-weight:600; -fx-background-radius:8;
+                       -fx-cursor:hand; -fx-padding:8 20;"/>
+    </HBox>
+</VBox>

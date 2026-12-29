@@ -47,7 +47,18 @@ public class ContactJpaAdapter implements ContactRepositoryPort {
 
     @Override
     public Contact save(Contact contact) {
+        if (contact.id() != null) {
+            Contacto existing = repository.findById(contact.id().value())
+                    .orElseThrow(() -> new IllegalArgumentException("Contacto no encontrado: " + contact.id().value()));
+            mapper.updateEntity(existing, contact);
+            existing.getCamposDinamicos().clear();
+            repository.flush();
+            existing.getCamposDinamicos().addAll(mapper.toDynamicFieldEntities(existing, contact.dynamicFields()));
+            return loadAndMap(repository.save(existing));
+        }
+
         Contacto entity = mapper.toEntity(contact);
+        entity.setCamposDinamicos(mapper.toDynamicFieldEntities(entity, contact.dynamicFields()));
         Contacto saved = repository.save(entity);
         return loadAndMap(saved);
     }

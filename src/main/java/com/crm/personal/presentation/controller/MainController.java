@@ -59,6 +59,7 @@ public class MainController {
     @FXML private Label      contactoDireccionLabel;
     @FXML private VBox       camposDinamicosBox;
     @FXML private FlowPane   etiquetasChips;
+    @FXML private VBox       relacionesContainer;
     @FXML private VBox       timelineContainer;
     @FXML private Button     btnAgregarNota;
     @FXML private Button     btnAgregarMedia;
@@ -224,7 +225,57 @@ public class MainController {
             etiquetasChips.getChildren().add(chip);
         }
 
+        renderRelaciones(c.id());
         renderTimeline(c);
+    }
+
+    private void renderRelaciones(Long contactoId) {
+        relacionesContainer.getChildren().clear();
+        List<DesktopContactoRelacionDto> relaciones = desktopCrm.getRelaciones(contactoId).stream()
+            .filter(distinctByRelacionVisible())
+            .toList();
+
+        if (relaciones.isEmpty()) {
+            Label empty = new Label("Sin contactos relacionados.");
+            empty.setStyle("-fx-text-fill:#6b6b6b; -fx-font-style:italic; -fx-padding:6 0;");
+            relacionesContainer.getChildren().add(empty);
+            return;
+        }
+
+        relaciones.forEach(relacion -> relacionesContainer.getChildren().add(crearRelacionCard(relacion)));
+    }
+
+    private java.util.function.Predicate<DesktopContactoRelacionDto> distinctByRelacionVisible() {
+        Set<String> seen = new HashSet<>();
+        return relacion -> seen.add(relacion.contactoRelacionadoId() + "|" + relacion.tipoRelacion());
+    }
+
+    private HBox crearRelacionCard(DesktopContactoRelacionDto relacion) {
+        VBox textos = new VBox(2);
+        Label nombre = new Label(relacion.contactoRelacionadoNombre());
+        nombre.setStyle("-fx-font-weight:600; -fx-text-fill:#2c2c2c;");
+        Label detalle = new Label(relacion.tipoRelacion()
+            + (relacion.descripcion() == null || relacion.descripcion().isBlank() ? "" : " - " + relacion.descripcion()));
+        detalle.setStyle("-fx-text-fill:#6b6b6b; -fx-font-size:11px;");
+        textos.getChildren().addAll(nombre, detalle);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button ver = new Button("Ver");
+        ver.setStyle("-fx-background-color:transparent; -fx-text-fill:#7a9e7e;"
+            + "-fx-border-color:#7a9e7e; -fx-border-radius:8; -fx-background-radius:8;"
+            + "-fx-cursor:hand; -fx-padding:5 10;");
+        ver.setOnAction(event -> handleVerContactoRelacionado(relacion.contactoRelacionadoId()));
+
+        Button eliminar = iconBtn("\uD83D\uDDD1\uFE0F", "-fx-text-fill:#ba1a1a;");
+        eliminar.setOnAction(event -> handleEliminarRelacion(relacion));
+
+        HBox card = new HBox(10, textos, spacer, ver, eliminar);
+        card.setAlignment(Pos.CENTER_LEFT);
+        card.setStyle("-fx-background-color:#ffffff; -fx-background-radius:10;"
+            + "-fx-border-color:#e8e4df; -fx-border-radius:10; -fx-border-width:1; -fx-padding:10;");
+        return card;
     }
 
     private void renderTimeline(DesktopContactoDto c) {
@@ -392,6 +443,51 @@ public class MainController {
 
     @FXML public void handleGestionarCampos() {
         stageManager.openModal(FxmlView.CAMPO_MANAGER);
+    }
+
+    @FXML public void handleRelacionarContacto() {
+        if (contactoActual == null) { aviso("Selecciona un contacto primero."); return; }
+        try {
+            SpringFXMLLoader.LoadResult<RelacionarContactoController> result =
+                springFXMLLoader.loadWithController(FxmlView.RELACIONAR_CONTACTO.getFxmlPath());
+            RelacionarContactoController ctrl = result.controller();
+            ctrl.setContactoOrigen(contactoActual);
+            ctrl.setOnSuccess(() -> Platform.runLater(() -> mostrarExpediente(desktopCrm.loadContact(contactoActual.id()))));
+
+            Stage modal = new Stage();
+            modal.setTitle(FxmlView.RELACIONAR_CONTACTO.getTitle());
+            modal.initModality(Modality.APPLICATION_MODAL);
+            modal.initOwner(stageManager.getPrimaryStage());
+            Scene scene = new Scene(result.root());
+            var css = getClass().getResource("/css/styles.css");
+            if (css != null) scene.getStylesheets().add(css.toExternalForm());
+            modal.setScene(scene);
+            modal.showAndWait();
+        } catch (Exception e) {
+            log.error("Error abriendo modal de relaciones", e);
+            error("No se pudo abrir el modal de relaciones: " + e.getMessage());
+        }
+    }
+
+    private void handleVerContactoRelacionado(Long contactoId) {
+        DesktopContactoDto contacto = desktopCrm.loadContact(contactoId);
+        mostrarExpediente(contacto);
+        contactosListView.getItems().stream()
+            .filter(item -> item.id().equals(contactoId))
+            .findFirst()
+            .ifPresent(item -> contactosListView.getSelectionModel().select(item));
+    }
+
+    private void handleEliminarRelacion(DesktopContactoRelacionDto relacion) {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+            "¿Eliminar la relación con " + relacion.contactoRelacionadoNombre() + "?");
+        confirm.setHeaderText(null);
+        confirm.showAndWait().ifPresent(res -> {
+            if (res == ButtonType.OK) {
+                desktopCrm.eliminarRelacion(relacion.id());
+                mostrarExpediente(desktopCrm.loadContact(contactoActual.id()));
+            }
+        });
     }
 
     @FXML public void handleAgregarNota() {

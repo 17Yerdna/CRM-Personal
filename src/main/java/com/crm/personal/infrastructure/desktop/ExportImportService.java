@@ -24,6 +24,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -44,6 +48,7 @@ public class ExportImportService {
     private static final Logger log = LoggerFactory.getLogger(ExportImportService.class);
     private static final DateTimeFormatter DATE_FMT      = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final DateTimeFormatter DATE_ONLY_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter ISO_DATE_FMT  = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final Pattern HTML_TAGS = Pattern.compile("<[^>]+>");
 
     private final ContactoRepository      contactoRepo;
@@ -327,7 +332,7 @@ public class ExportImportService {
             Cell e2 = exRow.createCell(2); e2.setCellValue("Av. Lima 123"); e2.setCellStyle(exStyle);
             for (int i = 0; i < campos.size(); i++) {
                 Cell c = exRow.createCell(3 + i);
-                c.setCellValue("Ejemplo " + campos.get(i).getNombre());
+                c.setCellValue(ejemploCampo(campos.get(i)));
                 c.setCellStyle(exStyle);
             }
 
@@ -341,6 +346,10 @@ public class ExportImportService {
                 "• El DNI debe tener exactamente 8 dígitos numéricos (ej: 12345678).",
                 "• No modifiques la fila de encabezados (fila 1).",
                 "• La fila 2 es un ejemplo — puedes eliminarla o dejarla.",
+                "• TEXT: texto libre.",
+                "• NUMBER: números enteros o decimales, ej: 42 o 42.5.",
+                "• DATE: fecha en formato yyyy-MM-dd o dd/MM/yyyy.",
+                "• BOOLEAN: usa true/false, sí/no o 1/0.",
                 "• Los registros con DNI duplicado serán omitidos con un mensaje de error.",
                 "• Guarda el archivo como .xlsx antes de importar."
             };
@@ -428,10 +437,18 @@ public class ExportImportService {
 
                 // Campos dinámicos
                 Map<Long, String> camposMap = new HashMap<>();
+                boolean filaInvalida = false;
                 for (Map.Entry<Integer, CampoDinamico> e : colToCampo.entrySet()) {
-                    String val = cellStr(row, e.getKey());
-                    if (!val.isBlank()) camposMap.put(e.getValue().getId(), val);
+                    try {
+                        String val = valorCampo(row.getCell(e.getKey()), e.getValue());
+                        if (!val.isBlank()) camposMap.put(e.getValue().getId(), val);
+                    } catch (IllegalArgumentException ex) {
+                        resultado.addError("Fila " + (rowIdx + 1) + ": " + ex.getMessage());
+                        filaInvalida = true;
+                        break;
+                    }
                 }
+                if (filaInvalida) continue;
 
                 try {
                     createContactUseCase.create(new CreateContactCommand(
@@ -470,6 +487,57 @@ public class ExportImportService {
             case STRING  -> cell.getStringCellValue().trim();
             case NUMERIC -> String.valueOf((long) cell.getNumericCellValue());
             default      -> "";
+        };
+    }
+
+    private String valorCampo(Cell cell, CampoDinamico campo) {
+        String raw = cell == null ? "" : new DataFormatter().formatCellValue(cell).trim();
+        if (raw.isBlank()) return "";
+
+        String tipo = campo.getTipo() == null ? "TEXT" : campo.getTipo().toUpperCase(Locale.ROOT);
+        return switch (tipo) {
+            case "NUMBER" -> normalizarNumero(campo.getNombre(), raw);
+            case "DATE" -> normalizarFecha(campo.getNombre(), cell, raw);
+            case "BOOLEAN" -> normalizarBooleano(campo.getNombre(), raw);
+            default -> raw;
+        };
+    }
+
+    private String normalizarNumero(String nombreCampo, String raw) {
+        try {
+            return new BigDecimal(raw.replace(',', '.')).stripTrailingZeros().toPlainString();
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("El campo '" + nombreCampo + "' debe ser numérico.");
+        }
+    }
+
+    private String normalizarFecha(String nombreCampo, Cell cell, String raw) {
+        if (cell != null && cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+            return cell.getDateCellValue().toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString();
+        }
+        for (DateTimeFormatter formatter : List.of(ISO_DATE_FMT, DATE_ONLY_FMT)) {
+            try {
+                return LocalDate.parse(raw, formatter).toString();
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        throw new IllegalArgumentException("El campo '" + nombreCampo + "' debe ser una fecha yyyy-MM-dd o dd/MM/yyyy.");
+    }
+
+    private String normalizarBooleano(String nombreCampo, String raw) {
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        if (List.of("true", "1", "si", "sí", "yes", "y", "x").contains(value)) return "true";
+        if (List.of("false", "0", "no", "n").contains(value)) return "false";
+        throw new IllegalArgumentException("El campo '" + nombreCampo + "' debe ser booleano: true/false, sí/no o 1/0.");
+    }
+
+    private String ejemploCampo(CampoDinamico campo) {
+        String tipo = campo.getTipo() == null ? "TEXT" : campo.getTipo().toUpperCase(Locale.ROOT);
+        return switch (tipo) {
+            case "NUMBER" -> "42";
+            case "DATE" -> "1990-01-31";
+            case "BOOLEAN" -> "true";
+            default -> "Ejemplo " + campo.getNombre();
         };
     }
 

@@ -16,7 +16,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Component
@@ -39,13 +41,20 @@ public class ContactJpaMapper {
     public Contacto toEntity(Contact domain) {
         Contacto entity = new Contacto();
         entity.setId(domain.id() != null ? domain.id().value() : null);
+        updateEntity(entity, domain);
+        return entity;
+    }
+
+    void updateEntity(Contacto entity, Contact domain) {
         entity.setNombre(domain.name().value());
         entity.setDni(domain.dni().value());
         entity.setDireccion(domain.address());
         entity.setFotoPerfilPath(domain.profilePhoto() != null ? domain.profilePhoto().relativePath() : null);
         entity.setEtiquetas(mapTags(domain.tagIds()));
-        entity.setCamposDinamicos(mapDynamicFieldEntities(entity, domain.dynamicFields()));
-        return entity;
+    }
+
+    List<CampoDinamicoValor> toDynamicFieldEntities(Contacto contacto, List<DynamicFieldValue> values) {
+        return mapDynamicFieldEntities(contacto, values);
     }
 
     private Set<TagId> mapTagIds(Set<Etiqueta> etiquetas) {
@@ -95,15 +104,20 @@ public class ContactJpaMapper {
             return List.of();
         }
 
-        List<CampoDinamicoValor> mapped = new ArrayList<>();
+        Map<Long, String> deduplicated = new LinkedHashMap<>();
         for (DynamicFieldValue value : values) {
+            deduplicated.put(value.fieldId().value(), value.value());
+        }
+
+        List<CampoDinamicoValor> mapped = new ArrayList<>();
+        for (Map.Entry<Long, String> value : deduplicated.entrySet()) {
             CampoDinamico campo = new CampoDinamico();
-            campo.setId(value.fieldId().value());
+            campo.setId(value.getKey());
 
             CampoDinamicoValor entity = new CampoDinamicoValor();
             entity.setContacto(contacto);
             entity.setCampo(campo);
-            entity.setValor(value.value());
+            entity.setValor(value.getValue());
             mapped.add(entity);
         }
         return mapped;
